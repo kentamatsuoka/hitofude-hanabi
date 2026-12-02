@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>ひと筆花火 — 描いた形が、夜空にあがる</title>
+<meta name="description" content="一筆書きした形がそのまま花火になる、30秒の無料ブラウザゲーム。">
+<meta name="theme-color" content="#070b1e">
+<meta property="og:type" content="website">
+<meta property="og:title" content="ひと筆花火">
+<meta property="og:description" content="描いた形が、そのまま夜空にあがる。無料・登録なし・30秒。">
+<meta property="og:url" content="https://kentamatsuoka.github.io/hitofude-hanabi/">
+<meta property="og:image" content="https://kentamatsuoka.github.io/hitofude-hanabi/ogp.png">
+<link rel="canonical" href="https://kentamatsuoka.github.io/hitofude-hanabi/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070b1e'/%3E%3Cg stroke='%23ffcf6b' stroke-width='4' stroke-linecap='round'%3E%3Cpath d='M32 10v12M32 42v12M10 32h12M42 32h12M17 17l8 8M39 39l8 8M47 17l-8 8M25 39l-8 8'/%3E%3C/g%3E%3Ccircle cx='32' cy='32' r='4' fill='%23ff5a4d'/%3E%3C/svg%3E">
+<style>
+  :root { --ink:#fff4dc; --gold:#ffcf6b; --red:#ff5a4d; --night:#070b1e; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; background:var(--night); overflow:hidden; overscroll-behavior:none;
+    font-family:"Yu Mincho","Hiragino Mincho ProN","Noto Serif JP",serif; color:var(--ink); }
+  canvas { position:fixed; inset:0; width:100%; height:100%; touch-action:none; }
+  #ui { pointer-events:none; }
+  .layer { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; padding:24px; pointer-events:none; }
+  .hidden { display:none !important; }
+  h1 { font-size:clamp(44px,13vw,96px); margin:0; letter-spacing:.12em; font-weight:700;
+    text-shadow:0 0 24px rgba(255,160,80,.75), 0 0 2px #fff; writing-mode:vertical-rl; white-space:nowrap; font-size:clamp(40px,min(13vw,11vh),96px); }
+  .sub { margin:18px 0 26px; font-size:clamp(14px,3.8vw,18px); opacity:.9; letter-spacing:.08em; }
+  .odai { font-size:clamp(13px,3.6vw,16px); border:1px solid rgba(255,244,220,.45); padding:8px 16px; border-radius:999px;
+    background:rgba(7,11,30,.5); margin-bottom:22px; }
+  .odai b { color:var(--gold); font-size:1.15em; }
+  button { pointer-events:auto; font:inherit; color:#1a0d08; background:linear-gradient(#ffe2a0,#ffb347); border:0;
+    padding:14px 30px; border-radius:999px; font-size:clamp(16px,4.4vw,20px); font-weight:700; letter-spacing:.1em;
+    cursor:pointer; box-shadow:0 6px 24px rgba(255,150,60,.45); }
+  button.ghost { background:rgba(7,11,30,.55); color:var(--ink); border:1px solid rgba(255,244,220,.5); box-shadow:none; }
+  button:active { transform:translateY(1px) scale(.98); }
+  button:focus-visible { outline:3px solid #fff; outline-offset:3px; }
+  #hint { justify-content:flex-start; padding-top:max(24px,env(safe-area-inset-top)); }
+  #hint p { margin:0; font-size:clamp(16px,4.6vw,22px); letter-spacing:.1em; text-shadow:0 2px 10px #000; }
+  #hint small { display:block; margin-top:6px; opacity:.75; font-size:.72em; }
+  #result { background:rgba(4,6,18,.72); pointer-events:auto; overflow:auto; justify-content:flex-start; }
+  #card { width:min(86vw,46vh,420px); border-radius:14px; box-shadow:0 12px 50px rgba(0,0,0,.7); margin:8px 0 16px; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+  .best { font-size:13px; opacity:.75; margin-top:12px; }
+  .cheer { position:fixed; bottom:16%; font-size:clamp(14px,4vw,20px); color:var(--gold); text-shadow:0 2px 8px #000;
+    animation:rise 2.4s ease-out forwards; pointer-events:none; white-space:nowrap; }
+  @keyframes rise { from{ transform:translateY(0); opacity:0 } 15%{opacity:1} to{ transform:translateY(-22vh); opacity:0 } }
+  @media (prefers-reduced-motion:reduce){ .cheer{ animation-duration:.01s } }
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<canvas id="fx"></canvas>
+<canvas id="ui"></canvas>
+
+<div id="title" class="layer">
+  <h1>ひと筆花火</h1>
+  <p class="sub">描いた形が、そのまま夜空にあがる。</p>
+  <div class="odai">本日のお題 <b id="odaiText"></b></div>
+  <button id="startBtn">玉をつくる</button>
+  <p class="best" id="bestText"></p>
+  <p class="best">音が出ます。記録はこの端末の中にだけ保存されます。</p>
+</div>
+
+<div id="hint" class="layer hidden"><p id="hintText"></p></div>
+
+<div id="result" class="layer hidden">
+  <canvas id="card" width="840" height="1050" style="position:static;height:auto"></canvas>
+  <div class="row">
+    <button id="againBtn">もう一発</button>
+    <button id="shareBtn" class="ghost">Xでシェア</button>
+    <button id="saveBtn" class="ghost">画像を保存</button>
+  </div>
+  <p class="best" id="bestText2"></p>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const bg = $('bg'), fx = $('fx'), ui = $('ui'), card = $('card');
+const bctx = bg.getContext('2d'), fctx = fx.getContext('2d'), uctx = ui.getContext('2d'), cctx = card.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+
+const ODAI = ['ねこ','ハート','星','さかな','おにぎり','名前の一文字','うずまき','富士山','にこにこ顔','ちょうちょ','音符','いなずま','りんご','月','王冠','ロケット','きのこ','うさぎ','雪だるま','傘','めがね','くじら','ひまわり','鍵','たいやき','おばけ','四つ葉','波','矢印','無限大','だるま'];
+const PREFS = ['北海道','青森','岩手','宮城','秋田','山形','福島','茨城','栃木','群馬','埼玉','千葉','東京','神奈川','新潟','富山','石川','福井','山梨','長野','岐阜','静岡','愛知','三重','滋賀','京都','大阪','兵庫','奈良','和歌山','鳥取','島根','岡山','広島','山口','徳島','香川','愛媛','高知','福岡','佐賀','長崎','熊本','大分','宮崎','鹿児島','沖縄'];
+const today = new Date();
+const dayKey = today.getFullYear()*10000 + (today.getMonth()+1)*100 + today.getDate();
+const odai = ODAI[dayKey % ODAI.length];
+$('odaiText').textContent = '「' + odai + '」';
+
+const INK_MAX = 7;          // 玉の半径を1とした線の長さ上限
+const GOLD_RATE = 1/200;    // 黄金の尺玉
+let state = 'title';
+let stroke = [], inkUsed = 0, drawing = false;
+let shell = null, parts = [], sparks = [], stars = [], crowd = [];
+let run = null, snapTaken = false, bloomAt = 0, last = 0;
+let best = +(localStorage.getItem('hitofude_best') || 0);
+
+function showBest(){ const t = best ? 'じぶんの最高記録 ' + best.toLocaleString() + ' 人' : ''; $('bestText').textContent = t; $('bestText2').textContent = t; }
+showBest();
+
+/* ---------- 画面 ---------- */
+function resize(){
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  for (const c of [bg, fx, ui]) { c.width = W*DPR; c.height = H*DPR; c.getContext('2d').setTransform(DPR,0,0,DPR,0,0); }
+  stars = Array.from({length:120}, () => ({x:Math.random()*W, y:Math.random()*H*.7, r:Math.random()*1.2+.2, a:Math.random()*.7+.2}));
+  crowd = Array.from({length:Math.floor(W/7)}, (_, i) => ({x:i*7 + Math.random()*4, h:6 + Math.random()*9}));
+  drawBg(bctx, W, H);
+}
+function groundY(h){ return h*0.86; }
+function drawBg(c, w, h){
+  const g = c.createLinearGradient(0,0,0,h);
+  g.addColorStop(0,'#04061a'); g.addColorStop(.6,'#0e1740'); g.addColorStop(.86,'#27224f'); g.addColorStop(1,'#05060f');
+  c.fillStyle = g; c.fillRect(0,0,w,h);
+  for (const s of stars){ c.globalAlpha = s.a; c.fillStyle = '#fff'; c.beginPath(); c.arc(s.x/W*w, s.y/H*h, s.r*(w/W), 0, 7); c.fill(); }
+  c.globalAlpha = 1;
+  const gy = groundY(h);
+  c.fillStyle = '#0a0d24'; c.beginPath(); c.moveTo(0,gy);
+  for (let x=0; x<=w; x+=w/40) c.lineTo(x, gy - (Math.sin(x/w*9)+Math.sin(x/w*23+1))*h*.018 - h*.03);
+  c.lineTo(w,h); c.lineTo(0,h); c.fill();
+  c.fillStyle = '#03040c'; c.fillRect(0, gy, w, h-gy);
+  for (const p of crowd){ const x = p.x/W*w, ph = p.h*(h/H); c.beginPath(); c.arc(x, gy-ph, 3*(w/W)+1, 0, 7); c.fill(); c.fillRect(x-3*(w/W), gy-ph, 6*(w/W), ph); }
+  // 提灯
+  for (let i=0;i<7;i++){ const x = w*(.08+i*.14), y = gy + (h-gy)*.38; c.fillStyle = 'rgba(255,120,70,.9)'; const u = Math.min(w,h)*.012; c.beginPath(); c.ellipse(x,y,u+2,u*1.35+3,0,0,7); c.fill();
+    c.fillStyle = 'rgba(255,140,80,.10)'; c.beginPath(); c.arc(x,y,u*3.2+6,0,7); c.fill(); }
+}
+addEventListener('resize', resize);
+
+/* ---------- 音 ---------- */
+let ac = null;
+function audio(){ if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){} } if (ac && ac.state === 'suspended') ac.resume(); }
+function whistle(d){ if(!ac) return; const o = ac.createOscillator(), g = ac.createGain(); o.type='sine';
+  o.frequency.setValueAtTime(500, ac.currentTime); o.frequency.exponentialRampToValueAtTime(1700, ac.currentTime+d);
+  g.gain.setValueAtTime(.0001, ac.currentTime); g.gain.linearRampToValueAtTime(.06, ac.currentTime+.1); g.gain.linearRampToValueAtTime(.0001, ac.currentTime+d);
+  o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime+d); shell && (shell.osc = o, shell.gain = g); }
+function boom(power){ if(!ac) return; const n = ac.sampleRate*1.6, buf = ac.createBuffer(1,n,ac.sampleRate), d = buf.getChannelData(0);
+  for (let i=0;i<n;i++){ const t=i/n; d[i] = (Math.random()*2-1)*Math.pow(1-t,3) + (Math.random()<.004 ? (Math.random()*2-1)*(1-t) : 0); }
+  const s = ac.createBufferSource(); s.buffer = buf; const f = ac.createBiquadFilter(); f.type='lowpass'; f.frequency.value = 300 + 900*power;
+  const g = ac.createGain(); g.gain.value = .25 + .5*power; s.connect(f).connect(g).connect(ac.destination); s.start(); }
+function pop(){ if(!ac) return; const o = ac.createOscillator(), g = ac.createGain(); o.type='triangle'; o.frequency.setValueAtTime(220,ac.currentTime); o.frequency.exponentialRampToValueAtTime(60,ac.currentTime+.25);
+  g.gain.setValueAtTime(.15,ac.currentTime); g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.3); o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime+.3); }
+
+/* ---------- 玉を描く ---------- */
+const shellR = () => Math.min(W, H) * 0.3;
+const shellC = () => ({x: W/2, y: H*0.44});
+function hint(t, s){ $('hintText').innerHTML = t + (s ? '<small>' + s + '</small>' : ''); $('hint').classList.remove('hidden'); }
+
+function startDraw(){
+  audio(); state = 'draw'; stroke = []; inkUsed = 0; drawing = false; parts = []; sparks = []; shell = null; snapTaken = false;
+  fctx.clearRect(0,0,W,H);
+  $('title').classList.add('hidden'); $('result').classList.add('hidden');
+  hint('丸い玉の中に、一筆で描く', 'お題「' + odai + '」 / 指を離すと打ち上げ');
+}
+function toLocal(e){ const c = shellC(), r = shellR(); return {x:(e.clientX-c.x)/r, y:(e.clientY-c.y)/r}; }
+fx.addEventListener('pointerdown', e => {
+  if (state === 'draw' && !stroke.length){ const p = toLocal(e); if (Math.hypot(p.x,p.y) <= 1.05){ drawing = true; stroke.push(clampP(p)); fx.setPointerCapture(e.pointerId); } }
+  else if (state === 'launch') detonate();
+});
+fx.addEventListener('pointermove', e => {
+  if (!drawing) return; const p = clampP(toLocal(e)), q = stroke[stroke.length-1], d = Math.hypot(p.x-q.x, p.y-q.y);
+  if (d < 0.012) return; if (inkUsed + d > INK_MAX){ endStroke(); return; } inkUsed += d; stroke.push(p);
+});
+fx.addEventListener('pointerup', endStroke); fx.addEventListener('pointercancel', endStroke);
+function clampP(p){ const m = Math.hypot(p.x,p.y); return m > 1 ? {x:p.x/m, y:p.y/m} : p; }
+function endStroke(e){
+  if (!drawing) return;
+  if (e && e.type === 'pointerup'){ const p = clampP(toLocal(e)), q = stroke[stroke.length-1], d = Math.hypot(p.x-q.x, p.y-q.y);
+    if (d >= 0.012 && inkUsed + d <= INK_MAX){ inkUsed += d; stroke.push(p); } }
+  drawing = false;
+  if (stroke.length < 2 || inkUsed < 0.25){ stroke = []; inkUsed = 0; hint('もうすこし大きく描いてみて', '一筆で、玉いっぱいに'); return; }
+  launch();
+}
+addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && state === 'launch'){ e.preventDefault(); detonate(); } });
+
+/* ---------- 形の採点 ---------- */
+function resample(pts, n){
+  const L = [0]; for (let i=1;i<pts.length;i++) L.push(L[i-1] + Math.hypot(pts[i].x-pts[i-1].x, pts[i].y-pts[i-1].y));
+  const total = L[L.length-1], out = []; let j = 1;
+  for (let k=0;k<n;k++){ const t = total*k/(n-1); while (j < L.length-1 && L[j] < t) j++;
+    const a = pts[j-1], b = pts[j], seg = L[j]-L[j-1] || 1, u = (t-L[j-1])/seg; out.push({x:a.x+(b.x-a.x)*u, y:a.y+(b.y-a.y)*u}); }
+  return out;
+}
+function judgeShape(pts, ink){
+  const cover = Math.min(1, Math.max(...pts.map(p => Math.hypot(p.x,p.y))));
+  let sum = 0; for (const p of pts){ let m = 9; for (const q of pts){ const d = Math.hypot(-p.x-q.x, p.y-q.y); if (d < m) m = d; } sum += m; }
+  const sym = Math.max(0, 1 - (sum/pts.length)*2.5);
+  const inkS = Math.min(1, ink/3);
+  return {cover, sym, inkS, total: 0.4*cover + 0.3*inkS + 0.3*sym};
+}
+
+/* ---------- 打ち上げ ---------- */
+function launch(){
+  state = 'launch';
+  const gy = groundY(H), apexY = H*0.3, g = H*0.55, v0 = Math.sqrt(2*g*(gy-apexY));
+  shell = {x:W/2, y:gy, t:0, v0, g, gy, tA:v0/g};
+  whistle(shell.tA);
+  hint('いちばん高いところでタップ！', '早すぎると低空爆発、遅すぎると不発');
+}
+function detonate(){
+  if (!shell) return;
+  const q0 = 1 - Math.abs(shell.t - shell.tA)/shell.tA;
+  const low = shell.t < shell.tA*0.4;
+  bloom(Math.max(0.05, q0), low ? 'low' : 'ok');
+}
+function stopWhistle(){ if (shell && shell.gain && ac){ try { shell.gain.gain.cancelScheduledValues(ac.currentTime); shell.gain.gain.setValueAtTime(.0001, ac.currentTime); } catch(e){} } }
+
+function bloom(q, kind){
+  stopWhistle();
+  const pts = resample(stroke, 170), sh = judgeShape(pts, inkUsed);
+  const gold = kind === 'ok' && Math.random() < GOLD_RATE;
+  const cx = shell.x, cy = shell.y, R = Math.min(W,H)*(0.16 + 0.26*q) * (kind === 'low' ? .6 : 1);
+  const hueA = Math.random()*360, hueB = hueA + 40 + Math.random()*120;
+  parts = [];
+  pts.forEach((p, i) => { for (let k=0;k<3;k++){ const j = (Math.random()-.5)*.03;
+    parts.push({x:cx, y:cy, cx, cy, tx:cx+(p.x+j)*R, ty:cy+(p.y+j)*R, vx:0, vy:0, hue: gold ? 44 + Math.random()*8 : hueA + (hueB-hueA)*i/pts.length, t:0, life:2.6+Math.random()*.9, s:1.6+Math.random()*1.4, core:true}); } });
+  const ring = Math.floor(90 + 160*q);
+  for (let i=0;i<ring;i++){ const a = i/ring*Math.PI*2, rr = R*1.28*(.96+Math.random()*.08);
+    parts.push({x:cx, y:cy, cx, cy, tx:cx+Math.cos(a)*rr, ty:cy+Math.sin(a)*rr, vx:0, vy:0, hue: gold ? 48 : hueB + 180, t:0, life:1.9+Math.random()*.6, s:1.1, core:false}); }
+  boom(q); if (navigator.vibrate) navigator.vibrate(kind === 'ok' ? 60 : 20);
+  let score = Math.round(100000 * Math.pow(q,1.5) * (0.35 + 0.65*sh.total));
+  if (kind === 'low') score = Math.round(score*0.15);
+  if (gold) score *= 3;
+  run = {score, q, sh, gold, kind, pref: PREFS[Math.floor(Math.random()*PREFS.length)]};
+  shell = null; state = 'bloom'; bloomAt = performance.now(); $('hint').classList.add('hidden');
+  cheers(Math.min(14, Math.round(score/9000)), kind);
+}
+function dud(){
+  stopWhistle(); pop();
+  for (let i=0;i<14;i++) sparks.push({x:shell.x, y:shell.gy, vx:(Math.random()-.5)*120, vy:-Math.random()*140, t:0, life:.7});
+  run = {score:0, q:0, sh:judgeShape(resample(stroke,170), inkUsed), gold:false, kind:'dud', pref: PREFS[Math.floor(Math.random()*PREFS.length)]};
+  shell = null; state = 'bloom'; bloomAt = performance.now() - 900; $('hint').classList.add('hidden');
+  cheers(2, 'dud');
+}
+function cheers(n, kind){
+  const words = kind === 'dud' ? ['……','えっ','しーん'] : kind === 'low' ? ['あぶない！','にげろ〜','ひくい！'] : ['たまや〜！','かぎや〜！','おお〜！','きれい…','すごい！'];
+  for (let i=0;i<n;i++) setTimeout(() => { const s = document.createElement('span'); s.className = 'cheer'; s.textContent = words[Math.floor(Math.random()*words.length)];
+    s.style.left = (6 + Math.random()*76) + 'vw'; document.body.appendChild(s); setTimeout(() => s.remove(), 2500); }, 250 + i*130 + Math.random()*200);
+}
+
+/* ---------- 結果 ---------- */
+function titleOf(r){
+  if (r.kind === 'dud') return '不発弾コレクター';
+  if (r.kind === 'low') return '低空爆発の常習犯';
+  if (r.gold) return '黄金の尺玉をあげた人';
+  const s = r.score;
+  return s >= 90000 ? '伝説の花火師' : s >= 70000 ? '大川端の主役' : s >= 50000 ? '夏祭りの大トリ' : s >= 30000 ? '町内会の星' : s >= 12000 ? '線香花火の見習い' : '庭先の手持ち花火';
+}
+function commentOf(r){
+  if (r.kind === 'dud') return '玉は静かに帰ってきました。';
+  if (r.kind === 'low') return '観客の頭上すれすれ。消防団が来ました。';
+  if (r.gold) return '200発に1発の黄金玉。今夜は語り草です。';
+  if (r.q < .6) return 'タイミングがずれて、小ぶりに開きました。';
+  if (r.sh.sym > .7) return '左右そろった美しい形。職人芸です。';
+  if (r.sh.cover < .6) return '玉いっぱいに描くと、もっと大きく開きます。';
+  return 'のびのび描いた一発。夜空によく映えました。';
+}
+function snapshot(){
+  const w = card.width, h = card.height, c = cctx;
+  drawBg(c, w, h);
+  // 花火部分を中央にトリミングして貼る
+  const srcH = fx.height, srcW = Math.min(fx.width, srcH*w/(h*.86)), sx = (fx.width-srcW)/2;
+  c.globalCompositeOperation = 'lighter';
+  c.drawImage(fx, sx, 0, srcW, srcH*.86, 0, 0, w, h*.86); c.drawImage(fx, sx, 0, srcW, srcH*.86, 0, 0, w, h*.86);
+  c.globalCompositeOperation = 'source-over';
+  const g = c.createLinearGradient(0,h*.62,0,h); g.addColorStop(0,'rgba(3,4,12,0)'); g.addColorStop(.45,'rgba(3,4,12,.88)'); g.addColorStop(1,'rgba(3,4,12,.96)');
+  c.fillStyle = g; c.fillRect(0,h*.62,w,h*.38);
+  const serif = '"Yu Mincho","Hiragino Mincho ProN","Noto Serif JP",serif';
+  c.textAlign = 'center'; c.fillStyle = '#fff4dc';
+  c.font = '30px ' + serif; c.fillText(run.pref + 'の夜空 / お題「' + odai + '」', w/2, h*.775);
+  c.fillStyle = run.gold ? '#ffcf6b' : '#fff4dc'; c.font = '700 62px ' + serif; fitText(c, titleOf(run), w/2, h*.845, w*.9);
+  c.fillStyle = '#ffcf6b'; c.font = '700 54px ' + serif; c.fillText('観客 ' + run.score.toLocaleString() + ' 人', w/2, h*.91);
+  c.fillStyle = 'rgba(255,244,220,.85)'; c.font = '26px ' + serif; fitText(c, commentOf(run), w/2, h*.952, w*.92);
+  c.fillStyle = 'rgba(255,244,220,.6)'; c.font = '22px ' + serif; c.fillText('ひと筆花火', w/2, h*.985);
+}
+function fitText(c, t, x, y, max){ c.save(); const m = c.measureText(t).width; if (m > max){ c.translate(x,y); c.scale(max/m, max/m); c.fillText(t,0,0); } else c.fillText(t,x,y); c.restore(); }
+function showResult(){
+  state = 'result';
+  if (run.score > best){ best = run.score; localStorage.setItem('hitofude_best', best); }
+  showBest(); $('result').classList.remove('hidden'); $('result').scrollTop = 0;
+}
+function shareText(){ return '【ひと筆花火】' + run.pref + 'の夜空に「' + odai + '」をあげた。\n称号: ' + titleOf(run) + '\n観客 ' + run.score.toLocaleString() + ' 人\n#ひと筆花火'; }
+$('startBtn').onclick = startDraw; $('againBtn').onclick = startDraw;
+$('saveBtn').onclick = () => { const a = document.createElement('a'); a.download = 'hitofude-hanabi.png'; a.href = card.toDataURL('image/png'); a.click(); };
+$('shareBtn').onclick = async () => {
+  const text = shareText(), url = location.protocol.startsWith('http') ? location.href : '';
+  try { const blob = await new Promise(r => card.toBlob(r, 'image/png')); const file = new File([blob], 'hitofude-hanabi.png', {type:'image/png'});
+    if (navigator.canShare && navigator.canShare({files:[file]})) { await navigator.share({text, url, files:[file]}); return; } } catch(e) { if (e && e.name === 'AbortError') return; }
+  window.open('https://twitter.com/intent/tweet?text=' + encodeURIComponent(text) + (url ? '&url=' + encodeURIComponent(url) : ''), '_blank', 'noopener');
+};
+
+/* ---------- 描画ループ ---------- */
+function frame(now){
+  const dt = Math.min(.05, (now - last)/1000 || 0); last = now;
+  // 残像
+  fctx.globalCompositeOperation = 'destination-out'; fctx.fillStyle = 'rgba(0,0,0,' + (state === 'title' ? .08 : .16) + ')'; fctx.fillRect(0,0,W,H);
+  fctx.globalCompositeOperation = 'lighter';
+  uctx.clearRect(0,0,W,H);
+
+  if (state === 'title' && Math.random() < dt*1.1) ambient();
+  if (state === 'draw') drawShellUI();
+  if (state === 'launch' && shell){
+    shell.t += dt; shell.y = shell.gy - shell.v0*shell.t + .5*shell.g*shell.t*shell.t;
+    fctx.fillStyle = 'rgba(255,220,160,.95)'; fctx.beginPath(); fctx.arc(shell.x + Math.sin(shell.t*30)*1.5, shell.y, 3, 0, 7); fctx.fill();
+    if (Math.random() < .6) sparks.push({x:shell.x, y:shell.y, vx:(Math.random()-.5)*30, vy:40+Math.random()*40, t:0, life:.4});
+    // 高さの目安
+    const near = 1 - Math.min(1, Math.abs(shell.t - shell.tA)/shell.tA);
+    uctx.strokeStyle = 'rgba(255,244,220,' + (.25 + .6*near) + ')'; uctx.lineWidth = 2; uctx.beginPath(); uctx.arc(shell.x, shell.y, 14 + (1-near)*46, 0, 7); uctx.stroke();
+    if (shell.t > shell.tA && shell.y >= shell.gy) dud();
+  }
+  for (const s of sparks){ s.t += dt; s.x += s.vx*dt; s.y += s.vy*dt; s.vy += 200*dt; const a = Math.max(0, 1 - s.t/s.life);
+    fctx.fillStyle = 'rgba(255,190,110,' + a + ')'; fctx.fillRect(s.x, s.y, 2, 2); }
+  sparks = sparks.filter(s => s.t < s.life);
+
+  for (const p of parts){
+    p.t += dt;
+    if (p.t < .75){ const u = 1 - Math.pow(1 - p.t/.75, 3); p.x = p.cx + (p.tx-p.cx)*u; p.y = p.cy + (p.ty-p.cy)*u; }
+    else { p.vy += 26*dt; p.vx += (Math.random()-.5)*10*dt; p.x += p.vx*dt; p.y += p.vy*dt; }
+    const a = Math.max(0, 1 - Math.pow(p.t/p.life, 2)) * (p.t > 1.2 ? .55 + .45*Math.sin(p.t*40 + p.tx) : 1);
+    fctx.fillStyle = 'hsla(' + p.hue + ',100%,' + (p.core ? 68 : 60) + '%,' + a + ')';
+    fctx.beginPath(); fctx.arc(p.x, p.y, p.s, 0, 7); fctx.fill();
+  }
+  parts = parts.filter(p => p.t < p.life);
+
+  if (state === 'bloom'){
+    const el = (now - bloomAt)/1000;
+    if (!snapTaken && el > 1.0){ snapTaken = true; snapshot(); }
+    if (el > 2.5) showResult();
+  }
+  requestAnimationFrame(frame);
+}
+function ambient(){
+  const cx = W*(.15+Math.random()*.7), cy = H*(.12+Math.random()*.3), R = Math.min(W,H)*(.07+Math.random()*.1), hue = Math.random()*360, n = 46;
+  for (let i=0;i<n;i++){ const a = i/n*Math.PI*2; parts.push({x:cx,y:cy,cx,cy,tx:cx+Math.cos(a)*R,ty:cy+Math.sin(a)*R,vx:0,vy:0,hue,t:0,life:1.6,s:1.1,core:false}); }
+}
+function drawShellUI(){
+  const c = shellC(), r = shellR();
+  uctx.fillStyle = 'rgba(7,11,30,.55)'; uctx.beginPath(); uctx.arc(c.x,c.y,r,0,7); uctx.fill();
+  uctx.strokeStyle = 'rgba(255,244,220,.7)'; uctx.lineWidth = 2; uctx.setLineDash([6,8]); uctx.stroke(); uctx.setLineDash([]);
+  if (stroke.length){
+    uctx.strokeStyle = '#ffcf6b'; uctx.lineWidth = 5; uctx.lineCap = 'round'; uctx.lineJoin = 'round'; uctx.shadowColor = '#ff8a3c'; uctx.shadowBlur = 14;
+    uctx.beginPath(); stroke.forEach((p,i) => i ? uctx.lineTo(c.x+p.x*r, c.y+p.y*r) : uctx.moveTo(c.x+p.x*r, c.y+p.y*r)); uctx.stroke(); uctx.shadowBlur = 0;
+  }
+  // 火薬の残り
+  const bw = Math.min(260, W*.6), bx = W/2 - bw/2, by = c.y + r + 22, left = 1 - inkUsed/INK_MAX;
+  uctx.fillStyle = 'rgba(255,244,220,.2)'; uctx.fillRect(bx,by,bw,6); uctx.fillStyle = left < .2 ? '#ff5a4d' : '#ffcf6b'; uctx.fillRect(bx,by,bw*left,6);
+  uctx.fillStyle = 'rgba(255,244,220,.8)'; uctx.font = '13px serif'; uctx.textAlign = 'center'; uctx.fillText('火薬の残り', W/2, by+24);
+}
+
+// 開発用: 自分のPC上で ?debug を付けたときだけ有効(公開先では動かない)
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && location.search.includes('debug')) {
+  const setStroke = pts => { stroke = pts; inkUsed = 0; for (let i=1;i<pts.length;i++) inkUsed += Math.hypot(pts[i].x-pts[i-1].x, pts[i].y-pts[i-1].y); };
+  window.__hanabi = { get state(){ return state; }, get run(){ return run; }, get shell(){ return shell; },
+    startDraw, launch, detonate, drawBg, setStroke, bg, fx, ui, card, odai,
+    drawTest(pts){ startDraw(); setStroke(pts); launch(); } };
+  const s = document.createElement('script'); s.src = '/tools/promo.js'; document.head.appendChild(s);
+}
+
+resize(); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
